@@ -313,6 +313,23 @@ body {
   box-shadow: 0 0 0 3px var(--primary-soft);
 }
 
+.input-with-unit {
+  display: flex;
+  gap: 6px;
+}
+
+.input-with-unit input {
+  flex: 1;
+  min-width: 0;
+}
+
+.input-with-unit select {
+  width: 68px;
+  flex-shrink: 0;
+  padding: 10px 6px;
+  text-align: center;
+}
+
 .value-input-wrap {
   position: relative;
   display: flex;
@@ -461,6 +478,149 @@ body {
 .kpi-sub {
   font-size: 0.76rem;
   color: var(--text-muted);
+}
+
+/* Schedule Card */
+.schedule-header {
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.schedule-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.schedule-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--text);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 0.84rem;
+  transition: all 0.15s ease;
+}
+
+.schedule-slot:hover {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.schedule-slot.done {
+  background: var(--normal-bg);
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.schedule-slot .slot-time {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.schedule-slot .slot-tag {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.schedule-slot.done .slot-tag {
+  color: #047857;
+}
+
+.schedule-slot .slot-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+}
+
+/* Schedule Settings Modal */
+.modal-lg {
+  max-width: 540px;
+}
+
+.schedule-presets {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+
+.preset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.preset-row input[type="time"] {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.86rem;
+  background: #fff;
+}
+
+.schedule-count-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.schedule-count-bar input[type="number"] {
+  width: 72px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.schedule-editor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.schedule-editor-row {
+  display: grid;
+  grid-template-columns: 34px 120px 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.schedule-editor-row .slot-index {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.schedule-editor-row input[type="time"],
+.schedule-editor-row select {
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 0.88rem;
+  background: #fff;
 }
 
 /* Chart Card */

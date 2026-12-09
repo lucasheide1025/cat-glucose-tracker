@@ -8,9 +8,29 @@
     high: 280       // > 280 過高警戒
   };
 
+  const DEFAULT_SCHEDULE = [
+    { time: '08:00', tag: '餐前' },
+    { time: '10:00', tag: '飯後2小時' },
+    { time: '12:00', tag: '飯後4小時' },
+    { time: '14:00', tag: '飯後6小時' }
+  ];
+
+  const TAG_OPTIONS = [
+    { value: '餐前', label: '餐前 (空腹)' },
+    { value: '飯後2小時', label: '飯後 2 小時' },
+    { value: '飯後4小時', label: '飯後 4 小時' },
+    { value: '飯後6小時', label: '飯後 6 小時' },
+    { value: '餐後', label: '餐後 (其他)' },
+    { value: '施打前', label: '胰島素施打前' },
+    { value: '施打後', label: '胰島素施打後' },
+    { value: '睡前', label: '睡前' },
+    { value: '一般', label: '一般隨機' }
+  ];
+
   let state = loadState();
   let selectedRange = '7'; // '1', '7', '14', '30', 'all'
   let chartPoints = []; // cached screen coordinates for hover
+  let draftSchedule = [];
 
   // DOM Elements
   const el = {
@@ -26,6 +46,8 @@
     glucoseValue: document.getElementById('glucoseValue'),
     measuredAt: document.getElementById('measuredAt'),
     tagSelect: document.getElementById('tagSelect'),
+    foodAmount: document.getElementById('foodAmount'),
+    foodUnit: document.getElementById('foodUnit'),
     insulinDose: document.getElementById('insulinDose'),
     noteInput: document.getElementById('noteInput'),
     submitBtn: document.getElementById('submitBtn'),
@@ -44,6 +66,19 @@
     latestValSub: document.getElementById('latestValSub'),
     inRangePct: document.getElementById('inRangePct'),
     inRangeSub: document.getElementById('inRangeSub'),
+
+    scheduleProgressText: document.getElementById('scheduleProgressText'),
+    scheduleSlots: document.getElementById('scheduleSlots'),
+    configScheduleBtn: document.getElementById('configScheduleBtn'),
+    scheduleModal: document.getElementById('scheduleModal'),
+    scheduleForm: document.getElementById('scheduleForm'),
+    mealStartTime: document.getElementById('mealStartTime'),
+    presetPostMealBtn: document.getElementById('presetPostMealBtn'),
+    presetTwiceBtn: document.getElementById('presetTwiceBtn'),
+    scheduleCountInput: document.getElementById('scheduleCountInput'),
+    addSlotBtn: document.getElementById('addSlotBtn'),
+    scheduleEditorList: document.getElementById('scheduleEditorList'),
+    resetScheduleBtn: document.getElementById('resetScheduleBtn'),
 
     rangeTabs: document.querySelectorAll('.tab-btn'),
     chartWrap: document.getElementById('chartWrap'),
@@ -81,7 +116,8 @@
             activeCatId: parsed.activeCatId || parsed.cats[0].id,
             cats: parsed.cats,
             records: Array.isArray(parsed.records) ? parsed.records : [],
-            ranges: { ...DEFAULT_RANGES, ...(parsed.ranges || {}) }
+            ranges: { ...DEFAULT_RANGES, ...(parsed.ranges || {}) },
+            schedules: parsed.schedules && typeof parsed.schedules === 'object' ? parsed.schedules : {}
           };
         }
       }
@@ -94,7 +130,8 @@
       activeCatId: defaultCatId,
       cats: [{ id: defaultCatId, name: '主子' }],
       records: [],
-      ranges: { ...DEFAULT_RANGES }
+      ranges: { ...DEFAULT_RANGES },
+      schedules: {}
     };
   }
 
@@ -169,8 +206,108 @@
     renderLegend();
     updateLiveStatus();
     renderKPIs();
+    renderSchedule();
     renderChart();
     renderHistory();
+  }
+
+  function getActiveSchedule() {
+    const list = state.schedules && state.schedules[state.activeCatId];
+    if (Array.isArray(list) && list.length > 0) {
+      return list;
+    }
+    return DEFAULT_SCHEDULE.map((s) => ({ ...s }));
+  }
+
+  function addHoursToTime(timeStr, addHours) {
+    const [hStr, mStr] = (timeStr || '08:00').split(':');
+    const totalMins = ((parseInt(hStr, 10) || 0) * 60 + (parseInt(mStr, 10) || 0) + addHours * 60) % (24 * 60);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pad(Math.floor(totalMins / 60))}:${pad(totalMins % 60)}`;
+  }
+
+  function formatTagLabel(tag) {
+    const map = {
+      '飯後2小時': '飯後 2 小時',
+      '飯後4小時': '飯後 4 小時',
+      '飯後6小時': '飯後 6 小時'
+    };
+    return map[tag] || tag;
+  }
+
+  function formatFood(r) {
+    if (r.foodAmount === null || r.foodAmount === undefined || r.foodAmount === '') return '';
+    return `${r.foodAmount} ${r.foodUnit || 'g'}`;
+  }
+
+  function renderSchedule() {
+    const slots = getActiveSchedule().slice().sort((a, b) => a.time.localeCompare(b.time));
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+    const todayRecords = getActiveCatRecords().filter((r) => {
+      const d = new Date(r.measuredAt);
+      return (
+        d.getFullYear() === now.getFullYear() &&
+        d.getMonth() === now.getMonth() &&
+        d.getDate() === now.getDate()
+      );
+    });
+
+    const usedRecordIds = new Set();
+    let doneCount = 0;
+
+    const html = slots
+      .map((slot) => {
+        const [sh, sm] = slot.time.split(':').map((n) => parseInt(n, 10) || 0);
+        const slotMins = sh * 60 + sm;
+        const matched = todayRecords.find((r) => {
+          if (usedRecordIds.has(r.id)) return false;
+          const d = new Date(r.measuredAt);
+          const recMins = d.getHours() * 60 + d.getMinutes();
+          return Math.abs(recMins - slotMins) <= 60;
+        });
+
+        if (matched) {
+          usedRecordIds.add(matched.id);
+          doneCount++;
+        }
+
+        const badgeText = matched
+          ? `✓ ${formatDisplayValue(matched.valueMgdl)}`
+          : '待測';
+
+        return `
+          <button type="button" class="schedule-slot ${matched ? 'done' : ''}" data-slot-time="${escapeHtml(slot.time)}" data-slot-tag="${escapeHtml(slot.tag)}" title="點擊快速帶入此檢測時段">
+            <span class="slot-time">${escapeHtml(slot.time)}</span>
+            <span class="slot-tag">${escapeHtml(formatTagLabel(slot.tag))}</span>
+            <span class="slot-badge">${badgeText}</span>
+          </button>
+        `;
+      })
+      .join('');
+
+    el.scheduleSlots.innerHTML = html;
+    el.scheduleProgressText.textContent = `今日進度：${doneCount} / ${slots.length} 次（點擊時段可快速帶入表單，日期 ${todayStr}）`;
+  }
+
+  function renderScheduleEditor() {
+    el.scheduleCountInput.value = draftSchedule.length;
+    el.scheduleEditorList.innerHTML = draftSchedule
+      .map((slot, idx) => {
+        const options = TAG_OPTIONS.map(
+          (opt) => `<option value="${opt.value}" ${opt.value === slot.tag ? 'selected' : ''}>${opt.label}</option>`
+        ).join('');
+        return `
+          <div class="schedule-editor-row" data-idx="${idx}">
+            <span class="slot-index">#${idx + 1}</span>
+            <input type="time" class="slot-time-input" value="${escapeHtml(slot.time)}" required />
+            <select class="slot-tag-select">${options}</select>
+            <button type="button" class="icon-btn del slot-del-btn" ${draftSchedule.length <= 1 ? 'disabled' : ''}>刪除</button>
+          </div>
+        `;
+      })
+      .join('');
   }
 
   function renderCatSelector() {
@@ -451,6 +588,8 @@
 
     const r = nearest.record;
     const st = getStatus(r.valueMgdl);
+    const foodStr = formatFood(r);
+    const foodText = foodStr ? ` · 進食 ${escapeHtml(foodStr)}` : '';
     const insulinText = r.insulin ? ` · 胰島素 ${r.insulin}U` : '';
     const noteText = r.note ? `<div style="opacity:.85;margin-top:2px;">備註：${escapeHtml(r.note)}</div>` : '';
 
@@ -460,7 +599,7 @@
         <span style="color:${st.color};margin-left:4px;">(${st.label})</span>
       </div>
       <div style="opacity:.85;">${formatDateTime(r.measuredAt)}</div>
-      <div style="opacity:.85;">${escapeHtml(r.tag)}${insulinText}</div>
+      <div style="opacity:.85;">${escapeHtml(formatTagLabel(r.tag))}${foodText}${insulinText}</div>
       ${noteText}
     `;
     el.chartTooltip.style.left = `${Math.min(Math.max(nearest.x, 70), rect.width - 70)}px`;
@@ -488,19 +627,21 @@
     el.historyCountText.textContent = `顯示 ${list.length} 筆紀錄`;
 
     if (list.length === 0) {
-      el.historyBody.innerHTML = `<tr class="empty-row"><td colspan="7">尚無符合條件的歷史紀錄</td></tr>`;
+      el.historyBody.innerHTML = `<tr class="empty-row"><td colspan="8">尚無符合條件的歷史紀錄</td></tr>`;
       return;
     }
 
     el.historyBody.innerHTML = list
       .map((r) => {
         const st = getStatus(r.valueMgdl);
+        const foodStr = formatFood(r);
         return `
           <tr>
             <td>${formatDateTime(r.measuredAt)}</td>
             <td><span class="val-strong">${formatDisplayValue(r.valueMgdl)}</span> <span style="color:var(--text-muted);font-size:.8rem;">${state.unit}</span></td>
             <td><span class="status-pill ${st.key}">${st.label}</span></td>
-            <td><span class="tag-chip">${escapeHtml(r.tag)}</span></td>
+            <td><span class="tag-chip">${escapeHtml(formatTagLabel(r.tag))}</span></td>
+            <td>${foodStr ? escapeHtml(foodStr) : '<span style="color:#a0a9ba">—</span>'}</td>
             <td>${r.insulin ? `${r.insulin} U` : '—'}</td>
             <td>${r.note ? escapeHtml(r.note) : '<span style="color:#a0a9ba">—</span>'}</td>
             <td class="col-actions">
@@ -521,6 +662,8 @@
     el.glucoseValue.value = '';
     el.measuredAt.value = toLocalDatetimeInputValue(new Date());
     el.tagSelect.value = '餐前';
+    el.foodAmount.value = '';
+    el.foodUnit.value = 'g';
     el.insulinDose.value = '';
     el.noteInput.value = '';
     el.submitBtn.textContent = '儲存紀錄';
@@ -536,6 +679,8 @@
     el.glucoseValue.value = toDisplayValue(rec.valueMgdl);
     el.measuredAt.value = toLocalDatetimeInputValue(new Date(rec.measuredAt));
     el.tagSelect.value = rec.tag;
+    el.foodAmount.value = rec.foodAmount ?? '';
+    el.foodUnit.value = rec.foodUnit || 'g';
     el.insulinDose.value = rec.insulin || '';
     el.noteInput.value = rec.note || '';
     el.submitBtn.textContent = '更新紀錄';
@@ -567,6 +712,8 @@
       valueMgdl: Math.round(mgdl * 10) / 10,
       measuredAt: measuredAtIso,
       tag: el.tagSelect.value,
+      foodAmount: el.foodAmount.value !== '' ? parseFloat(el.foodAmount.value) : null,
+      foodUnit: el.foodAmount.value !== '' ? el.foodUnit.value : null,
       insulin: el.insulinDose.value ? parseFloat(el.insulinDose.value) : null,
       note: el.noteInput.value.trim()
     };
@@ -649,6 +796,108 @@
 
   window.addEventListener('resize', renderChart);
 
+  // Schedule interactions
+  el.scheduleSlots.addEventListener('click', (e) => {
+    const btn = e.target.closest('.schedule-slot');
+    if (!btn) return;
+    const timeStr = btn.dataset.slotTime;
+    const tagStr = btn.dataset.slotTag;
+    const [h, m] = timeStr.split(':').map((n) => parseInt(n, 10) || 0);
+    const d = new Date();
+    d.setHours(h, m, 0, 0);
+    el.measuredAt.value = toLocalDatetimeInputValue(d);
+    el.tagSelect.value = tagStr;
+    el.glucoseValue.focus();
+  });
+
+  el.configScheduleBtn.addEventListener('click', () => {
+    draftSchedule = getActiveSchedule().map((s) => ({ ...s }));
+    renderScheduleEditor();
+    el.scheduleModal.showModal();
+  });
+
+  el.scheduleCountInput.addEventListener('change', () => {
+    let target = parseInt(el.scheduleCountInput.value, 10);
+    if (Number.isNaN(target)) target = 1;
+    target = Math.max(1, Math.min(12, target));
+    while (draftSchedule.length < target) {
+      const last = draftSchedule[draftSchedule.length - 1];
+      const nextTime = last ? addHoursToTime(last.time, 2) : '08:00';
+      draftSchedule.push({ time: nextTime, tag: '一般' });
+    }
+    if (draftSchedule.length > target) {
+      draftSchedule = draftSchedule.slice(0, target);
+    }
+    renderScheduleEditor();
+  });
+
+  el.addSlotBtn.addEventListener('click', () => {
+    if (draftSchedule.length >= 12) return;
+    const last = draftSchedule[draftSchedule.length - 1];
+    const nextTime = last ? addHoursToTime(last.time, 2) : '08:00';
+    draftSchedule.push({ time: nextTime, tag: '一般' });
+    renderScheduleEditor();
+  });
+
+  el.scheduleEditorList.addEventListener('input', (e) => {
+    const row = e.target.closest('.schedule-editor-row');
+    if (!row) return;
+    const idx = parseInt(row.dataset.idx, 10);
+    if (e.target.classList.contains('slot-time-input')) {
+      draftSchedule[idx].time = e.target.value;
+    } else if (e.target.classList.contains('slot-tag-select')) {
+      draftSchedule[idx].tag = e.target.value;
+    }
+  });
+
+  el.scheduleEditorList.addEventListener('click', (e) => {
+    if (!e.target.classList.contains('slot-del-btn')) return;
+    if (draftSchedule.length <= 1) return;
+    const row = e.target.closest('.schedule-editor-row');
+    if (!row) return;
+    const idx = parseInt(row.dataset.idx, 10);
+    draftSchedule.splice(idx, 1);
+    renderScheduleEditor();
+  });
+
+  el.presetPostMealBtn.addEventListener('click', () => {
+    const start = el.mealStartTime.value || '08:00';
+    draftSchedule = [
+      { time: start, tag: '餐前' },
+      { time: addHoursToTime(start, 2), tag: '飯後2小時' },
+      { time: addHoursToTime(start, 4), tag: '飯後4小時' },
+      { time: addHoursToTime(start, 6), tag: '飯後6小時' }
+    ];
+    renderScheduleEditor();
+  });
+
+  el.presetTwiceBtn.addEventListener('click', () => {
+    const start = el.mealStartTime.value || '08:00';
+    draftSchedule = [
+      { time: start, tag: '餐前' },
+      { time: addHoursToTime(start, 12), tag: '餐前' }
+    ];
+    renderScheduleEditor();
+  });
+
+  el.resetScheduleBtn.addEventListener('click', () => {
+    draftSchedule = DEFAULT_SCHEDULE.map((s) => ({ ...s }));
+    renderScheduleEditor();
+  });
+
+  el.scheduleForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const cleaned = draftSchedule
+      .filter((s) => s.time)
+      .sort((a, b) => a.time.localeCompare(b.time));
+    if (cleaned.length === 0) return;
+    if (!state.schedules) state.schedules = {};
+    state.schedules[state.activeCatId] = cleaned;
+    saveState();
+    el.scheduleModal.close();
+    renderSchedule();
+  });
+
   // Target Range Settings Modal
   el.configRangeBtn.addEventListener('click', () => {
     el.lowThreshold.value = state.ranges.low;
@@ -686,14 +935,15 @@
       return;
     }
     const cat = state.cats.find((c) => c.id === state.activeCatId);
-    const header = ['貓咪', '檢測時間', '血糖(mg/dL)', '血糖(mmol/L)', '狀態', '情境', '胰島素(U)', '備註'];
+    const header = ['貓咪', '檢測時間', '血糖(mg/dL)', '血糖(mmol/L)', '狀態', '情境', '進食量', '胰島素(U)', '備註'];
     const rows = records.map((r) => [
       cat ? cat.name : '',
       formatDateTime(r.measuredAt),
       Math.round(r.valueMgdl),
       (r.valueMgdl / MGDL_PER_MMOL).toFixed(1),
       getStatus(r.valueMgdl).label,
-      r.tag,
+      formatTagLabel(r.tag),
+      formatFood(r),
       r.insulin ?? '',
       `"${(r.note || '').replace(/"/g, '""')}"`
     ]);
@@ -724,7 +974,8 @@
           activeCatId: imported.activeCatId || imported.cats[0].id,
           cats: imported.cats,
           records: imported.records,
-          ranges: { ...DEFAULT_RANGES, ...(imported.ranges || {}) }
+          ranges: { ...DEFAULT_RANGES, ...(imported.ranges || {}) },
+          schedules: imported.schedules && typeof imported.schedules === 'object' ? imported.schedules : {}
         };
         saveState();
         renderAll();
@@ -742,19 +993,19 @@
     const now = Date.now();
     const hour = 3600 * 1000;
     const samples = [
-      { h: 140, v: 268, tag: '施打前', ins: 1.5, note: '精神普通' },
-      { h: 134, v: 185, tag: '施打後', ins: null, note: '食慾不錯' },
-      { h: 118, v: 242, tag: '餐前', ins: 1.5, note: '' },
-      { h: 112, v: 152, tag: '餐後', ins: null, note: '' },
-      { h: 94, v: 215, tag: '施打前', ins: 1.25, note: '微調劑量' },
-      { h: 88, v: 128, tag: '施打後', ins: null, note: '活潑討吃' },
-      { h: 70, v: 196, tag: '餐前', ins: 1.25, note: '' },
-      { h: 64, v: 118, tag: '餐後', ins: null, note: '' },
-      { h: 46, v: 174, tag: '施打前', ins: 1.25, note: '' },
-      { h: 40, v: 105, tag: '施打後', ins: null, note: '數值穩定' },
-      { h: 22, v: 162, tag: '餐前', ins: 1.0, note: '' },
-      { h: 16, v: 112, tag: '餐後', ins: null, note: '' },
-      { h: 4, v: 138, tag: '一般', ins: null, note: '剛量完' }
+      { h: 140, v: 268, tag: '餐前', food: 45, unit: 'g', ins: 1.5, note: '精神普通' },
+      { h: 138, v: 210, tag: '飯後2小時', food: null, unit: null, ins: null, note: '食慾不錯' },
+      { h: 136, v: 172, tag: '飯後4小時', food: null, unit: null, ins: null, note: '' },
+      { h: 134, v: 158, tag: '飯後6小時', food: null, unit: null, ins: null, note: '' },
+      { h: 94, v: 215, tag: '餐前', food: 0.5, unit: '罐', ins: 1.25, note: '微調劑量' },
+      { h: 92, v: 168, tag: '飯後2小時', food: null, unit: null, ins: null, note: '活潑討吃' },
+      { h: 90, v: 128, tag: '飯後4小時', food: null, unit: null, ins: null, note: '' },
+      { h: 88, v: 135, tag: '飯後6小時', food: null, unit: null, ins: null, note: '' },
+      { h: 22, v: 162, tag: '餐前', food: 50, unit: 'g', ins: 1.0, note: '' },
+      { h: 20, v: 142, tag: '飯後2小時', food: null, unit: null, ins: null, note: '' },
+      { h: 18, v: 112, tag: '飯後4小時', food: null, unit: null, ins: null, note: '數值穩定' },
+      { h: 16, v: 126, tag: '飯後6小時', food: null, unit: null, ins: null, note: '' },
+      { h: 4, v: 138, tag: '一般', food: 35, unit: 'g', ins: null, note: '剛量完' }
     ];
     samples.forEach((s, idx) => {
       state.records.push({
@@ -763,6 +1014,8 @@
         valueMgdl: s.v,
         measuredAt: new Date(now - s.h * hour).toISOString(),
         tag: s.tag,
+        foodAmount: s.food,
+        foodUnit: s.unit,
         insulin: s.ins,
         note: s.note
       });

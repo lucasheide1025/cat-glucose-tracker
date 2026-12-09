@@ -74,7 +74,10 @@
               <label for="tagSelect">情境標籤</label>
               <select id="tagSelect">
                 <option value="餐前">餐前 (空腹)</option>
-                <option value="餐後">餐後</option>
+                <option value="飯後2小時">飯後 2 小時</option>
+                <option value="飯後4小時">飯後 4 小時</option>
+                <option value="飯後6小時">飯後 6 小時</option>
+                <option value="餐後">餐後 (其他)</option>
                 <option value="施打前">胰島素施打前</option>
                 <option value="施打後">胰島素施打後</option>
                 <option value="睡前">睡前</option>
@@ -85,13 +88,27 @@
 
           <div class="form-row">
             <div class="form-group">
+              <label for="foodAmount">進食量 (選填)</label>
+              <div class="input-with-unit">
+                <input type="number" id="foodAmount" step="any" min="0" max="2000" placeholder="例如：45" />
+                <select id="foodUnit" aria-label="進食量單位">
+                  <option value="g">g</option>
+                  <option value="罐">罐</option>
+                  <option value="匙">匙</option>
+                  <option value="%">%</option>
+                  <option value="ml">ml</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-group">
               <label for="insulinDose">胰島素劑量 (選填, U)</label>
               <input type="number" id="insulinDose" step="0.25" min="0" max="20" placeholder="例如：1.0" />
             </div>
-            <div class="form-group">
-              <label for="noteInput">備註 (選填)</label>
-              <input type="text" id="noteInput" maxlength="100" placeholder="精神、食慾、換針頭..." />
-            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="noteInput">備註 (選填)</label>
+            <input type="text" id="noteInput" maxlength="100" placeholder="精神、食慾、換針頭..." />
           </div>
 
           <div class="form-actions">
@@ -149,6 +166,18 @@
           </article>
         </div>
 
+        <!-- Today's Schedule Card -->
+        <section class="card schedule-card" aria-labelledby="scheduleTitle">
+          <div class="card-header schedule-header">
+            <div>
+              <h2 id="scheduleTitle">⏰ 今日檢測排程</h2>
+              <p class="card-desc" id="scheduleProgressText">今日進度：0 / 0 次（點擊時段可快速帶入表單）</p>
+            </div>
+            <button type="button" id="configScheduleBtn" class="btn btn-ghost btn-sm">設定次數與時間</button>
+          </div>
+          <div id="scheduleSlots" class="schedule-slots"></div>
+        </section>
+
         <!-- Waveform Chart Card -->
         <section class="card chart-card" aria-labelledby="chartTitle">
           <div class="card-header chart-header">
@@ -187,7 +216,10 @@
           <select id="filterTag" class="select-pill" aria-label="依標籤篩選">
             <option value="all">全部標籤</option>
             <option value="餐前">餐前</option>
-            <option value="餐後">餐後</option>
+            <option value="飯後2小時">飯後 2 小時</option>
+            <option value="飯後4小時">飯後 4 小時</option>
+            <option value="飯後6小時">飯後 6 小時</option>
+            <option value="餐後">餐後 (其他)</option>
             <option value="施打前">施打前</option>
             <option value="施打後">施打後</option>
             <option value="睡前">睡前</option>
@@ -211,6 +243,7 @@
               <th>血糖數值</th>
               <th>狀態</th>
               <th>情境</th>
+              <th>進食量</th>
               <th>胰島素</th>
               <th>備註</th>
               <th class="col-actions">操作</th>
@@ -221,6 +254,39 @@
       </div>
     </section>
   </div>
+
+  <!-- Modal: Schedule Settings -->
+  <dialog id="scheduleModal" class="modal modal-lg">
+    <form method="dialog" class="modal-card" id="scheduleForm">
+      <h3>⏰ 自訂每日檢測次數與時間</h3>
+      <p class="modal-desc">可依需求自由設定每日檢測次數與各時段時間，或使用下方快速範本一鍵套用。</p>
+
+      <div class="schedule-presets">
+        <div class="preset-row">
+          <label for="mealStartTime">首餐時間：</label>
+          <input type="time" id="mealStartTime" value="08:00" />
+          <button type="button" id="presetPostMealBtn" class="btn btn-ghost btn-sm">套用 飯後 2/4/6 小時</button>
+          <button type="button" id="presetTwiceBtn" class="btn btn-ghost btn-sm">早晚各 1 次</button>
+        </div>
+      </div>
+
+      <div class="schedule-count-bar">
+        <label for="scheduleCountInput">每日次數：</label>
+        <input type="number" id="scheduleCountInput" min="1" max="12" value="4" />
+        <button type="button" id="addSlotBtn" class="btn btn-ghost btn-sm">＋新增時段</button>
+      </div>
+
+      <div id="scheduleEditorList" class="schedule-editor-list"></div>
+
+      <div class="modal-actions">
+        <button type="button" id="resetScheduleBtn" class="btn btn-ghost">恢復預設</button>
+        <div class="modal-actions-right">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('scheduleModal').close()">取消</button>
+          <button type="submit" class="btn btn-primary">儲存排程</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
 
   <!-- Modal: Target Range Settings -->
   <dialog id="rangeModal" class="modal">
