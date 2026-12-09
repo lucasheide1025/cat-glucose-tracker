@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>貓咪血糖儀表板 | Cat Glucose Tracker</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🐾</div>
+        <div>
+          <h1>貓咪血糖儀表板</h1>
+          <p class="subtitle">快速記錄、自動計算平均值與血糖波形追蹤</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="cat-selector-wrap">
+          <label for="catSelect" class="sr-only">選擇貓咪</label>
+          <select id="catSelect" class="select-pill" title="選擇貓咪"></select>
+          <button id="addCatBtn" class="btn btn-ghost btn-sm" title="新增貓咪">＋貓咪</button>
+        </div>
+
+        <div class="unit-toggle" role="group" aria-label="血糖單位切換">
+          <button type="button" class="unit-btn active" data-unit="mg/dL">mg/dL</button>
+          <button type="button" class="unit-btn" data-unit="mmol/L">mmol/L</button>
+        </div>
+
+        <button id="exportCsvBtn" class="btn btn-ghost btn-sm" title="匯出 CSV">匯出 CSV</button>
+        <button id="backupBtn" class="btn btn-ghost btn-sm" title="備份與還原">備份/還原</button>
+      </div>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="main-grid">
+      <!-- Left Column: Quick Input Form -->
+      <section class="card entry-card" aria-labelledby="entryTitle">
+        <div class="card-header">
+          <h2 id="entryTitle">📝 新增檢測紀錄</h2>
+          <span id="editingBadge" class="badge badge-warn hidden">編輯模式</span>
+        </div>
+
+        <form id="glucoseForm" class="entry-form" autocomplete="off">
+          <input type="hidden" id="recordId" />
+
+          <div class="form-group">
+            <label for="glucoseValue">
+              血糖數值 (<span class="unit-label">mg/dL</span>)
+            </label>
+            <div class="value-input-wrap">
+              <input
+                type="number"
+                id="glucoseValue"
+                step="any"
+                min="1"
+                max="1000"
+                placeholder="例如：125"
+                required
+              />
+              <span id="liveStatusPill" class="status-pill neutral">待輸入</span>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="measuredAt">檢測時間</label>
+              <input type="datetime-local" id="measuredAt" required />
+            </div>
+            <div class="form-group">
+              <label for="tagSelect">情境標籤</label>
+              <select id="tagSelect">
+                <option value="餐前">餐前 (空腹)</option>
+                <option value="餐後">餐後</option>
+                <option value="施打前">胰島素施打前</option>
+                <option value="施打後">胰島素施打後</option>
+                <option value="睡前">睡前</option>
+                <option value="一般">一般隨機</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="insulinDose">胰島素劑量 (選填, U)</label>
+              <input type="number" id="insulinDose" step="0.25" min="0" max="20" placeholder="例如：1.0" />
+            </div>
+            <div class="form-group">
+              <label for="noteInput">備註 (選填)</label>
+              <input type="text" id="noteInput" maxlength="100" placeholder="精神、食慾、換針頭..." />
+            </div>
+          </div>
+
+          <div class="form-actions">
+            <button type="submit" id="submitBtn" class="btn btn-primary btn-block">儲存紀錄</button>
+            <button type="button" id="cancelEditBtn" class="btn btn-ghost hidden">取消編輯</button>
+          </div>
+        </form>
+
+        <!-- Reference Range Legend -->
+        <div class="range-legend">
+          <div class="range-legend-header">
+            <span>參考區間 (<span class="unit-label">mg/dL</span>)</span>
+            <button type="button" id="configRangeBtn" class="link-btn">自訂目標</button>
+          </div>
+          <div class="legend-items" id="legendItems"></div>
+        </div>
+      </section>
+
+      <!-- Right Column: Stats + Waveform Dashboard -->
+      <section class="dashboard-col">
+        <!-- KPI Summary Cards -->
+        <div class="kpi-grid">
+          <article class="kpi-card">
+            <span class="kpi-label">篩選區間平均</span>
+            <div class="kpi-value-row">
+              <strong id="avgSelected" class="kpi-value">--</strong>
+              <span class="kpi-unit unit-label">mg/dL</span>
+            </div>
+            <span id="avgSelectedSub" class="kpi-sub">共 0 筆紀錄</span>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">近 7 天平均</span>
+            <div class="kpi-value-row">
+              <strong id="avg7d" class="kpi-value">--</strong>
+              <span class="kpi-unit unit-label">mg/dL</span>
+            </div>
+            <span id="avg7dSub" class="kpi-sub">共 0 筆紀錄</span>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">最高 / 最低</span>
+            <div class="kpi-value-row">
+              <strong id="minMaxVal" class="kpi-value kpi-value-sm">-- / --</strong>
+            </div>
+            <span id="latestValSub" class="kpi-sub">最新：--</span>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-label">目標達標率</span>
+            <div class="kpi-value-row">
+              <strong id="inRangePct" class="kpi-value">--%</strong>
+            </div>
+            <span id="inRangeSub" class="kpi-sub">目標區間內</span>
+          </article>
+        </div>
+
+        <!-- Waveform Chart Card -->
+        <section class="card chart-card" aria-labelledby="chartTitle">
+          <div class="card-header chart-header">
+            <div>
+              <h2 id="chartTitle">📈 血糖波形儀表板</h2>
+              <p class="card-desc">綠色帶狀為目標安全區間，滑鼠移至節點或點擊可查看詳細數值</p>
+            </div>
+            <div class="range-tabs" role="tablist" aria-label="時間範圍">
+              <button type="button" class="tab-btn" data-range="1">24H</button>
+              <button type="button" class="tab-btn active" data-range="7">7天</button>
+              <button type="button" class="tab-btn" data-range="14">14天</button>
+              <button type="button" class="tab-btn" data-range="30">30天</button>
+              <button type="button" class="tab-btn" data-range="all">全部</button>
+            </div>
+          </div>
+
+          <div class="chart-wrap" id="chartWrap">
+            <canvas id="glucoseChart"></canvas>
+            <div id="chartEmpty" class="chart-empty hidden">
+              目前這個時間區間還沒有檢測資料，請從左側輸入第一筆血糖紀錄 🐱
+            </div>
+            <div id="chartTooltip" class="chart-tooltip hidden"></div>
+          </div>
+        </section>
+      </section>
+    </main>
+
+    <!-- History Section -->
+    <section class="card history-card" aria-labelledby="historyTitle">
+      <div class="card-header history-header">
+        <div>
+          <h2 id="historyTitle">📋 歷史檢測資料</h2>
+          <p class="card-desc" id="historyCountText">顯示 0 筆紀錄</p>
+        </div>
+        <div class="history-filters">
+          <select id="filterTag" class="select-pill" aria-label="依標籤篩選">
+            <option value="all">全部標籤</option>
+            <option value="餐前">餐前</option>
+            <option value="餐後">餐後</option>
+            <option value="施打前">施打前</option>
+            <option value="施打後">施打後</option>
+            <option value="睡前">睡前</option>
+            <option value="一般">一般</option>
+          </select>
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder="搜尋備註或日期..."
+            aria-label="搜尋歷史紀錄"
+          />
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table class="history-table">
+          <thead>
+            <tr>
+              <th>檢測時間</th>
+              <th>血糖數值</th>
+              <th>狀態</th>
+              <th>情境</th>
+              <th>胰島素</th>
+              <th>備註</th>
+              <th class="col-actions">操作</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modal: Target Range Settings -->
+  <dialog id="rangeModal" class="modal">
+    <form method="dialog" class="modal-card" id="rangeForm">
+      <h3>⚙️ 自訂血糖目標區間 (mg/dL)</h3>
+      <p class="modal-desc">一般健康貓咪約 70–150 mg/dL；糖尿病控制期常見目標為 100–250 mg/dL，請依獸醫師建議調整。</p>
+      <div class="form-row">
+        <div class="form-group">
+          <label for="lowThreshold">低血糖警戒 (&lt;)</label>
+          <input type="number" id="lowThreshold" min="30" max="150" required />
+        </div>
+        <div class="form-group">
+          <label for="targetHighThreshold">目標上限 (&le;)</label>
+          <input type="number" id="targetHighThreshold" min="100" max="400" required />
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="highThreshold">過高警戒 (&gt;)</label>
+        <input type="number" id="highThreshold" min="150" max="600" required />
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="resetRangeBtn" class="btn btn-ghost">恢復預設</button>
+        <div class="modal-actions-right">
+          <button type="button" class="btn btn-ghost" onclick="document.getElementById('rangeModal').close()">取消</button>
+          <button type="submit" class="btn btn-primary">儲存設定</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Modal: Backup & Restore -->
+  <dialog id="backupModal" class="modal">
+    <div class="modal-card">
+      <h3>💾 資料備份與還原</h3>
+      <p class="modal-desc">所有資料目前保存在您的瀏覽器本機 (localStorage)。建議定期匯出 JSON 備份，方便換手機或電腦時還原。</p>
+      <div class="backup-actions">
+        <button type="button" id="exportJsonBtn" class="btn btn-primary">下載 JSON 備份檔</button>
+        <label class="btn btn-ghost file-btn">
+          匯入 JSON 備份檔
+          <input type="file" id="importJsonInput" accept=".json" hidden />
+        </label>
+        <button type="button" id="seedDemoBtn" class="btn btn-ghost">載入範例資料測試</button>
+        <button type="button" id="clearAllBtn" class="btn btn-danger-ghost">清空目前貓咪資料</button>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-ghost" onclick="document.getElementById('backupModal').close()">關閉</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="app.js"></script>
+</body>
+</html>
